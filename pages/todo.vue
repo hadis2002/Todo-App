@@ -148,7 +148,7 @@ const statusOptions = ["All", "pending", "done"];
 const userStore = useUserStore();
 const router = useRouter();
 
-const { tasks, loading, add_task, save_edit, delete_task, refresh } = useTasks(
+const { tasks, loading, add_task, save_edit, delete_task,fetchTasks , refresh } = useTasks(
   newTodo,
   closeDialog
 );
@@ -237,7 +237,7 @@ const logout = () => {
 
 // Infinity Scroll
 
-watch(tasks, () => {
+watch([tasks, searchQuery, statusFilter], () => {
   weekDays.value.forEach((day, index) => {
     visibleTasks.value[index] = filteredTasksByDay(day).slice(0, pageSize);
     loadingMore.value[index] = false;
@@ -251,13 +251,6 @@ const visibleTasks = ref<Task[][]>(
 const loadingMore = ref<boolean[]>(
   Array.from({ length: weekDays.value.length }, () => false)
 );
-
-watch(tasks, () => {
-  weekDays.value.forEach((day, index) => {
-    visibleTasks.value[index] = filteredTasksByDay(day).slice(0, pageSize);
-    loadingMore.value[index] = false;
-  });
-});
 
 const onScroll = (e: Event, colIndex: number) => {
   const el = e.target as HTMLElement;
@@ -294,6 +287,10 @@ const loadMore = (colIndex: number) => {
     loadingMore.value[colIndex] = false;
   }, 300);
 };
+
+onMounted(() => {
+  fetchTasks()
+})
 </script>
 
 <style scoped>

@@ -22,6 +22,16 @@ export function useTasks(newTodo: any, closeDialog: any) {
   onBeforeUnmount(() => channel.close());
 
   // CRUD
+    const fetchTasks = async () => {
+    try {
+      const response = await $fetch<Task[]>("/api/tasks");
+      tasks.value = response;
+    } catch {
+      show("Failed to fetch tasks!", "error");
+    }
+  };
+
+
   const add_task = async () => {
     if (!newTodo.value) return;
     const newTask: Task = {
@@ -79,5 +89,5 @@ export function useTasks(newTodo: any, closeDialog: any) {
     }
   };
 
-  return { tasks, loading, refresh, add_task, save_edit, delete_task };
+  return { tasks, loading, refresh, add_task, save_edit, delete_task, fetchTasks };
 }
