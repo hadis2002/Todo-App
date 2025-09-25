@@ -1,29 +1,27 @@
-import { ref, onMounted } from "vue";
+import { onBeforeUnmount } from "vue";
 import type { Task } from "~/types/task";
 import { useNuxtApp } from "#app";
 import { useGlobalSnackbar } from "~/composables/useGlobalSnackbar";
 
 export function useTasks(newTodo: any, closeDialog: any) {
-  const tasks = ref<Task[]>([]);
   const { $playSound } = useNuxtApp();
   const { show } = useGlobalSnackbar();
 
-  // Realtime Tab 
+  const {
+    data: tasks,
+    pending: loading,
+    refresh,
+  } = useFetch<Task[]>("/api/tasks");
+
+  // Realtime Tab
   const channel = new BroadcastChannel("tasks_channel");
   const notifyTabs = () => channel.postMessage("refresh_tasks");
   channel.onmessage = (event) => {
-    if (event.data === "refresh_tasks") fetchTasks();
+    if (event.data === "refresh_tasks") refresh();
   };
   onBeforeUnmount(() => channel.close());
 
-  const fetchTasks = async () => {
-    tasks.value = await $fetch<Task[]>("/api/tasks");
-  };
-
-  onMounted(() => {
-    fetchTasks(); 
-  });
-
+  // CRUD
   const add_task = async () => {
     if (!newTodo.value) return;
     const newTask: Task = {
@@ -32,8 +30,15 @@ export function useTasks(newTodo: any, closeDialog: any) {
       createdAt: new Date().toISOString(),
     };
     try {
-      await $fetch("/api/tasks", { method: "POST", body: newTask });
-      await fetchTasks();
+      const response = await $fetch<Task>("/api/tasks", {
+        method: "POST",
+        body: newTask,
+      });
+
+      if (!tasks.value) tasks.value = [];
+
+      tasks.value = [...tasks.value, response];
+
       notifyTabs();
       show("Task added successfully!", "success");
       $playSound("notification.mp3");
@@ -45,10 +50,16 @@ export function useTasks(newTodo: any, closeDialog: any) {
 
   const save_edit = async (task: Task) => {
     try {
-      await $fetch(`/api/tasks/${task.id}`, { method: "PATCH", body: task });
+      const updatedTask = await $fetch<Task>(`/api/tasks/${task.id}`, {
+        method: "PATCH",
+        body: task,
+      });
+      if (tasks.value)
+        tasks.value = tasks.value.map((t) =>
+          t.id === updatedTask.id ? updatedTask : t
+        );
       show("Task updated successfully!", "success");
       if (task.status === "done") $playSound("notification.mp3");
-      await fetchTasks();
       notifyTabs();
       closeDialog.value = true;
       setTimeout(() => (closeDialog.value = false), 50);
@@ -60,7 +71,7 @@ export function useTasks(newTodo: any, closeDialog: any) {
   const delete_task = async (taskId: number) => {
     try {
       await $fetch(`/api/tasks/${taskId}`, { method: "DELETE" });
-      await fetchTasks();
+      if (tasks.value) tasks.value = tasks.value.filter((t) => t.id !== taskId);
       notifyTabs();
       show("Task deleted successfully!", "success");
     } catch {
@@ -68,5 +79,5 @@ export function useTasks(newTodo: any, closeDialog: any) {
     }
   };
 
-  return { tasks, refresh: fetchTasks, add_task, save_edit, delete_task };
+  return { tasks, loading, refresh, add_task, save_edit, delete_task };
 }
