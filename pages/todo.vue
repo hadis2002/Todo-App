@@ -4,7 +4,6 @@
       <div
         class="p-5 bg-white rounded-lg shadow-xl flex flex-col gap-5 h-full w-full"
       >
-
         <!-- Header Title -->
         <h3 class="text-gray-900 text-2xl text-center">
           Task List - Weekly View
@@ -59,7 +58,22 @@
         </div>
 
         <!-- Calendar -->
-        <v-container class="!w-full flex-1 min-w-full !h-screen">
+        <!-- به علت باگی که لودر ویوتیفای داشت از این لودر استفاده شد-->
+        <!-- <v-progress-circular
+            :width="3"
+            color="red"
+            indeterminate
+          ></v-progress-circular> -->
+        <div
+          v-if="loading"
+          class="flex justify-center items-center"
+          style="height: 400px; width: 100%"
+        >
+          <span
+            class="animate-spin border-4 border-gray-200 border-t-pink-500 rounded-full w-10 h-10"
+          ></span>
+        </div>
+        <v-container v-else class="!w-full flex-1 min-w-full !h-screen">
           <v-row class="h-full flex-nowrap">
             <v-col
               v-for="(day, index) in weekDays"
@@ -70,7 +84,7 @@
             >
               <v-card
                 :class="[
-                  'text-center rounded-lg transition-colors flex flex-col h-full',
+                  'text-center rounded-lg border border-gray-200 transition-colors flex flex-col h-full',
                   isToday(day.date)
                     ? '!bg-slate-300 border-2 border-pink-500'
                     : 'bg-gray-50',
@@ -87,17 +101,12 @@
                 <v-list
                   dense
                   class="flex-1 overflow-y-auto rounded"
-                  style="max-height: calc(100% - 60px)"
+                  style="max-height: 400px"
+                  @scroll="onScroll($event, index)"
                 >
                   <div
-                    v-if="!filteredTasksByDay(day).length"
-                    class="text-center py-2 text-gray-400 text-xs"
-                  >
-                    No tasks
-                  </div>
-
-                  <v-list-item
-                    v-for="task in filteredTasksByDay(day)"
+                    v-for="task in visibleTasks[index]"
+                    v-if="visibleTasks[index]?.length"
                     :key="task.id"
                     draggable="true"
                     @dragstart="onDragStart($event, task, index)"
@@ -109,7 +118,8 @@
                       @save_edit_emit="save_edit"
                       :close-dialog.sync="closeDialog"
                     />
-                  </v-list-item>
+                  </div>
+                  <div class="text-xs text-gray-400" v-else>No task yet</div>
                 </v-list>
               </v-card>
             </v-col>
@@ -138,7 +148,7 @@ const statusOptions = ["All", "pending", "done"];
 const userStore = useUserStore();
 const router = useRouter();
 
-const { tasks, add_task, save_edit, delete_task, refresh } = useTasks(
+const { tasks, loading, add_task, save_edit, delete_task, refresh } = useTasks(
   newTodo,
   closeDialog
 );
@@ -146,7 +156,7 @@ const { tasks, add_task, save_edit, delete_task, refresh } = useTasks(
 // Calendar
 const weekDays = computed(() => {
   const today = new Date();
-  const dayNames: string[] = [
+  const dayNames = [
     "Sunday",
     "Monday",
     "Tuesday",
@@ -155,21 +165,24 @@ const weekDays = computed(() => {
     "Friday",
     "Saturday",
   ];
-  const days: { name: string; date: Date }[] = [];
+
+  const startOfWeek = new Date(today);
+  startOfWeek.setDate(today.getDate() - today.getDay());
+
+  const days = [];
   for (let i = 0; i < 7; i++) {
-    const date = new Date(today);
-    date.setDate(today.getDate() + i);
-    const dayName = dayNames[date.getDay()] ?? "Unknown"; 
-    days.push({ name: dayName, date });
+    const date = new Date(startOfWeek);
+    date.setDate(startOfWeek.getDate() + i);
+    days.push({ name: dayNames[date.getDay()], date });
   }
   return days;
 });
 
 // Filter tasks
 const filteredTasksByDay = (day: { date: Date }) => {
-  return tasks.value.filter(
+  return (tasks.value ?? []).filter(
     (t) =>
-      t.createdAt && // 
+      t.createdAt &&
       new Date(t.createdAt).toDateString() === day.date.toDateString() &&
       (!searchQuery.value ||
         t.title?.toLowerCase().includes(searchQuery.value.toLowerCase())) &&
@@ -187,7 +200,7 @@ const isToday = (date: Date) =>
 const dragData = ref<{ task: Task; fromDayIndex: number } | null>(null);
 
 const onDragStart = (event: DragEvent, task: Task, fromDayIndex: number) => {
-  if (!task.id) return; 
+  if (!task.id) return;
   dragData.value = { task, fromDayIndex };
   event.dataTransfer?.setData("text/plain", task.id.toString());
   if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
@@ -221,6 +234,66 @@ const logout = () => {
   userStore.logout();
   router.push("/");
 };
+
+// Infinity Scroll
+
+watch(tasks, () => {
+  weekDays.value.forEach((day, index) => {
+    visibleTasks.value[index] = filteredTasksByDay(day).slice(0, pageSize);
+    loadingMore.value[index] = false;
+  });
+});
+
+const pageSize = 10;
+const visibleTasks = ref<Task[][]>(
+  Array.from({ length: weekDays.value.length }, () => [])
+);
+const loadingMore = ref<boolean[]>(
+  Array.from({ length: weekDays.value.length }, () => false)
+);
+
+watch(tasks, () => {
+  weekDays.value.forEach((day, index) => {
+    visibleTasks.value[index] = filteredTasksByDay(day).slice(0, pageSize);
+    loadingMore.value[index] = false;
+  });
+});
+
+const onScroll = (e: Event, colIndex: number) => {
+  const el = e.target as HTMLElement;
+  if (
+    el.scrollTop + el.clientHeight >= el.scrollHeight - 5 &&
+    !loadingMore.value[colIndex]
+  ) {
+    loadMore(colIndex);
+  }
+};
+
+const loadMore = (colIndex: number) => {
+  visibleTasks.value[colIndex] = visibleTasks.value[colIndex] ?? [];
+  loadingMore.value[colIndex] = true;
+
+  setTimeout(() => {
+    const day = weekDays.value[colIndex];
+    if (!day) {
+      loadingMore.value[colIndex] = false;
+      return;
+    }
+
+    const allTasks = filteredTasksByDay(day);
+    const currentLength = visibleTasks.value[colIndex]?.length ?? 0;
+
+    if (currentLength >= allTasks.length) {
+      loadingMore.value[colIndex] = false;
+      return;
+    }
+    const nextTasks = allTasks.slice(currentLength, currentLength + pageSize);
+    if (nextTasks.length) {
+      visibleTasks.value[colIndex]!.push(...nextTasks);
+    }
+    loadingMore.value[colIndex] = false;
+  }, 300);
+};
 </script>
 
 <style scoped>
@@ -244,5 +317,19 @@ const logout = () => {
 .v-list {
   flex: 1 1 auto;
   overflow-y: auto;
+}
+.v-col {
+  display: flex;
+  flex-direction: column;
+}
+.v-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.v-list {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0; 
 }
 </style>
