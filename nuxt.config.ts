@@ -1,13 +1,13 @@
-import { defineNuxtConfig } from 'nuxt/config'
-import vuetify from 'vite-plugin-vuetify'
+import { defineNuxtConfig } from "nuxt/config";
+import vuetify from "vite-plugin-vuetify";
 
 export default defineNuxtConfig({
-css: [
-  'vuetify/styles',  
-    '@mdi/font/css/materialdesignicons.css',
-    '~/assets/css/tailwind.css', 
-
-],
+  modules: ['@pinia/nuxt'],
+  css: [
+    "vuetify/styles",
+    "@mdi/font/css/materialdesignicons.css",
+    "~/assets/css/tailwind.css",
+  ],
 
   postcss: {
     plugins: {
@@ -17,21 +17,19 @@ css: [
   },
 
   build: {
-    transpile: ['vuetify'],
+    transpile: ["vuetify"],
   },
 
-vite: {
-  ssr: {
-    noExternal: ['vuetify'],
+  vite: {
+    ssr: {
+      noExternal: ["vuetify"],
+    },
+    plugins: [vuetify({ autoImport: true })],
   },
-  plugins: [
-    vuetify({ autoImport: true }) 
-  ],
-},
 
   runtimeConfig: {
     public: {
-      apiBase: 'http://localhost:8000'
-    }
+      apiBase: "http://localhost:8000",
+    },
   },
-})
+});

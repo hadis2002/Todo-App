@@ -1,7 +1,6 @@
 import { defineStore } from "pinia";
 import type { User } from "../types/user";
 
-const initialUser: User = { id: 0, name: "", permissions: [] }
 export const useUserStore = defineStore("user", {
   state: () => ({
     currentUser: null as User | null,
@@ -11,7 +10,9 @@ export const useUserStore = defineStore("user", {
       this.currentUser = user;
     },
     logout() {
-      this.currentUser = null 
+      this.currentUser = null;
+      const userCookie = useCookie("currentUser");
+      userCookie.value = null;
     },
   },
   persist: true,

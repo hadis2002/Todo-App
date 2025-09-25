@@ -1,11 +1,13 @@
 import { defineNuxtPlugin } from '#app'
-import { createPinia } from 'pinia'
 import piniaPluginPersistedstate from 'pinia-plugin-persistedstate'
+import type { Pinia } from 'pinia'
 
 export default defineNuxtPlugin((nuxtApp) => {
-  const pinia = createPinia()
-  if (process.client) {
+  const pinia = nuxtApp.$pinia as Pinia
+  if (pinia) {
     pinia.use(piniaPluginPersistedstate)
+    console.log('pinia is ok')
+  } else {
+    console.warn('error in pinia')
   }
-  nuxtApp.vueApp.use(pinia)
 })
